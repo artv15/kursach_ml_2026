@@ -1,0 +1,21 @@
+{
+  "chunk_strategy": "markdown_headers",
+  "chunk_size": 900,
+  "chunk_overlap": 150,
+  "total_md_files": 3354,
+  "processed_docs": 2973,
+  "skipped_docs": 381,
+  "qa_docs": 6,
+  "total_chunks": 46080,
+  "char_len_avg": 746.8,
+  "char_len_p50": 857.0,
+  "char_len_p95": 896.0,
+  "per_service_chunks": {
+    "compute": 8594,
+    "iam": 2816,
+    "managed-kubernetes": 3445,
+    "managed-postgresql": 26121,
+    "storage": 2740,
+    "vpc": 2364
+  }
+}

@@ -1,0 +1,10 @@
+.git/
+.venv/
+.dvc/cache/
+data/raw/
+*.docx
+tests/
+.pytest_cache/
+.ruff_cache/
+.tmp/
+.env

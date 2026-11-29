@@ -1,0 +1,89 @@
+schema: '2.0'
+stages:
+  fetch_docs:
+    cmd: python -m yc_rag.data.fetch_docs
+    deps:
+    - path: src/yc_rag/data/fetch_docs.py
+      hash: md5
+      md5: 4321ab4532ba0fff4eb11d4a1e2705a5
+      size: 3551
+    params:
+      params.yaml:
+        data.locale: ru
+        data.ref: master
+        data.repo_url: https://github.com/yandex-cloud/docs.git
+        data.services:
+        - compute
+        - iam
+        - storage
+        - vpc
+        - managed-postgresql
+        - managed-kubernetes
+    outs:
+    - path: data/raw/yc_docs
+      hash: md5
+      md5: 5a188bba48945125796d9db911937c08.dir
+      size: 38638249
+      nfiles: 3354
+    - path: reports/fetch_manifest.json
+      hash: md5
+      md5: c9edc7ab81e16c2bf892ff68ab9c87f0
+      size: 520
+  preprocess:
+    cmd: python -m yc_rag.data.preprocess
+    deps:
+    - path: data/raw/yc_docs
+      hash: md5
+      md5: 5a188bba48945125796d9db911937c08.dir
+      size: 38638249
+      nfiles: 3354
+    - path: src/yc_rag/data/preprocess.py
+      hash: md5
+      md5: e617b1df2d33cee5bca140a2ac62d43f
+      size: 7699
+    params:
+      params.yaml:
+        preprocess:
+          chunk_strategy: markdown_headers
+          chunk_size: 900
+          chunk_overlap: 150
+          min_doc_chars: 100
+          min_chunk_chars: 80
+          output_path: data/processed/chunks.jsonl
+          stats_path: reports/corpus_stats.json
+    outs:
+    - path: data/processed/chunks.jsonl
+      hash: md5
+      md5: f1df14429b8f0643760a0e5b199e5e9d
+      size: 54570433
+    - path: reports/corpus_stats.json
+      hash: md5
+      md5: cd5d582b8896c0013aa7b568df1015cc
+      size: 469
+  build_index:
+    cmd: python -m yc_rag.retrieval.index
+    deps:
+    - path: data/processed/chunks.jsonl
+      hash: md5
+      md5: f1df14429b8f0643760a0e5b199e5e9d
+      size: 54570433
+    - path: src/yc_rag/retrieval
+      hash: md5
+      md5: f0b58a82afd920a7a6a7b3f556894f9a.dir
+      size: 31501
+      nfiles: 10
+    params:
+      params.yaml:
+        retrieval.bm25_lemmatize: true
+        retrieval.dense_model: intfloat/multilingual-e5-base
+        retrieval.type: bm25
+    outs:
+    - path: artifacts/index
+      hash: md5
+      md5: 2d259711bc74f341f3662c458704d338.dir
+      size: 71547903
+      nfiles: 2
+    - path: reports/index_stats.json
+      hash: md5
+      md5: 9516139a813b6386be3e7d7605ad0bef
+      size: 175

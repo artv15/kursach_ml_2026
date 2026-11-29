@@ -1,0 +1,20 @@
+# Python & tooling
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.tmp/
+
+# Secrets & local docs
+.env
+*.docx
+
+# DVC-managed data & artifacts
+.dvc_remote/
+data/raw/
+data/processed/
+artifacts/
+reports/predictions.jsonl

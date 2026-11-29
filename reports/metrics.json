@@ -1,0 +1,11 @@
+{
+  "mode": "retrieval_only",
+  "retriever_type": "bm25",
+  "top_k": 5,
+  "num_examples": 5,
+  "recall_at_k": 0.6,
+  "mrr_at_k": 0.4667,
+  "exact_match": null,
+  "token_f1": null,
+  "avg_latency_ms": 145.51
+}

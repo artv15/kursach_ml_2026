@@ -1,0 +1,63 @@
+stages:
+  fetch_docs:
+    cmd: python -m yc_rag.data.fetch_docs
+    deps:
+      - src/yc_rag/data/fetch_docs.py
+    params:
+      - data.repo_url
+      - data.ref
+      - data.locale
+      - data.services
+    outs:
+      - data/raw/yc_docs
+    metrics:
+      - reports/fetch_manifest.json:
+          cache: false
+
+  preprocess:
+    cmd: python -m yc_rag.data.preprocess
+    deps:
+      - src/yc_rag/data/preprocess.py
+      - data/raw/yc_docs
+    params:
+      - preprocess
+    outs:
+      - data/processed/chunks.jsonl
+    metrics:
+      - reports/corpus_stats.json:
+          cache: false
+
+  build_index:
+    cmd: python -m yc_rag.retrieval.index
+    deps:
+      - src/yc_rag/retrieval
+      - data/processed/chunks.jsonl
+    params:
+      - retrieval.type
+      - retrieval.bm25_lemmatize
+      - retrieval.dense_model
+    outs:
+      - artifacts/index
+    metrics:
+      - reports/index_stats.json:
+          cache: false
+
+  evaluate:
+    cmd: python -m yc_rag.evaluation.evaluate
+    deps:
+      - src/yc_rag/evaluation
+      - src/yc_rag/llm
+      - artifacts/index
+      - data/eval/sample_qa.jsonl
+    params:
+      - retrieval.type
+      - retrieval.top_k
+      - retrieval.rrf_k
+      - retrieval.bm25_weight
+      - retrieval.dense_weight
+      - evaluate
+    outs:
+      - reports/predictions.jsonl
+    metrics:
+      - reports/metrics.json:
+          cache: false

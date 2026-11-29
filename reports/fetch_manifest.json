@@ -1,0 +1,24 @@
+{
+  "repo_url": "https://github.com/yandex-cloud/docs.git",
+  "ref": "master",
+  "locale": "ru",
+  "resolved_commit": "ea6dfb615ecbede807a18f95dfcda816a345b9f3",
+  "services": [
+    "compute",
+    "iam",
+    "storage",
+    "vpc",
+    "managed-postgresql",
+    "managed-kubernetes"
+  ],
+  "per_service_files": {
+    "compute": 1161,
+    "iam": 492,
+    "storage": 462,
+    "vpc": 421,
+    "managed-postgresql": 416,
+    "managed-kubernetes": 402
+  },
+  "total_md_files": 3354,
+  "qa_md_files": 36
+}

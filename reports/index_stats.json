@@ -1,0 +1,10 @@
+{
+  "retriever_type": "bm25",
+  "built_components": [
+    "bm25"
+  ],
+  "num_chunks": 46080,
+  "bm25_lemmatize": true,
+  "dense_model": null,
+  "build_seconds": 5.1
+}

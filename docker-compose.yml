@@ -1,0 +1,17 @@
+services:
+  rag-api:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    volumes:
+      - ./artifacts:/app/artifacts:ro
+      - ./data:/app/data:ro
+
+  # Optional MLOps tracking server slot:
+  # mlflow:
+  #   image: ghcr.io/mlflow/mlflow:v2.17.2
+  #   ports:
+  #     - "5000:5000"
+  #   command: mlflow server --host 0.0.0.0 --port 5000
