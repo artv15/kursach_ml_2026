@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import fnmatch
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -119,6 +121,10 @@ def chunk_markdown_headers(
     return results
 
 
+def _matches_any_pattern(doc_id: str, patterns: list[str]) -> bool:
+    return any(fnmatch.fnmatch(doc_id, pat) for pat in patterns)
+
+
 def preprocess_corpus(
     raw_dir: str | Path,
     params: PreprocessParams,
@@ -133,6 +139,7 @@ def preprocess_corpus(
     md_files = sorted(raw_root.rglob("*.md"))
     records: list[dict] = []
     skipped_docs = 0
+    excluded_docs = 0
     processed_docs = 0
     qa_docs = 0
     per_service_chunks: dict[str, int] = {}
@@ -140,6 +147,10 @@ def preprocess_corpus(
     for md_path in md_files:
         rel = md_path.relative_to(raw_root)
         doc_id = rel.as_posix()
+        if params.exclude_patterns and _matches_any_pattern(doc_id, params.exclude_patterns):
+            excluded_docs += 1
+            continue
+
         service = rel.parts[0] if len(rel.parts) > 1 else "unknown"
         is_qa = "/qa/" in f"/{doc_id.lower()}" or md_path.name.lower() == "qa.md"
 
@@ -155,7 +166,10 @@ def preprocess_corpus(
         title = extract_title(cleaned, fallback=md_path.stem)
 
         if params.chunk_strategy == "fixed":
-            pairs = [(title, piece) for piece in chunk_fixed(cleaned, params.chunk_size, params.chunk_overlap)]
+            pairs = [
+                (title, piece)
+                for piece in chunk_fixed(cleaned, params.chunk_size, params.chunk_overlap)
+            ]
         else:
             pairs = chunk_markdown_headers(cleaned, title, params.chunk_size, params.chunk_overlap)
 
@@ -183,12 +197,15 @@ def preprocess_corpus(
         for rec in records:
             fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
+    chunks_sha256 = hashlib.sha256(out_path.read_bytes()).hexdigest()
     lengths = [r["char_len"] for r in records]
     stats = {
         "chunk_strategy": params.chunk_strategy,
         "chunk_size": params.chunk_size,
         "chunk_overlap": params.chunk_overlap,
+        "exclude_patterns": params.exclude_patterns,
         "total_md_files": len(md_files),
+        "excluded_docs": excluded_docs,
         "processed_docs": processed_docs,
         "skipped_docs": skipped_docs,
         "qa_docs": qa_docs,
@@ -197,6 +214,7 @@ def preprocess_corpus(
         "char_len_p50": round(float(np.percentile(lengths, 50)), 1) if lengths else 0.0,
         "char_len_p95": round(float(np.percentile(lengths, 95)), 1) if lengths else 0.0,
         "per_service_chunks": per_service_chunks,
+        "chunks_sha256": chunks_sha256,
     }
     stats_path.write_text(json.dumps(stats, ensure_ascii=False, indent=2), encoding="utf-8")
     return stats
@@ -204,11 +222,11 @@ def preprocess_corpus(
 
 def main() -> None:
     """CLI entrypoint for the preprocess DVC stage."""
-    cfg = load_params()
+    cfg = load_params().train
     stats = preprocess_corpus(cfg.data.raw_dir, cfg.preprocess)
     print(
-        f"Processed {stats['processed_docs']} docs -> {stats['total_chunks']} chunks "
-        f"(avg={stats['char_len_avg']} chars, qa_docs={stats['qa_docs']})"
+        f"Processed {stats['processed_docs']} docs (excluded={stats['excluded_docs']}) "
+        f"-> {stats['total_chunks']} chunks (avg={stats['char_len_avg']} chars)"
     )
 
 

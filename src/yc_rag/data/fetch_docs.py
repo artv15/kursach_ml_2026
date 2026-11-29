@@ -39,7 +39,7 @@ def _run_git(args: list[str], cwd: Path) -> str:
 def fetch_docs(params: DataParams) -> dict:
     """Sparse-checkout selected locale/service folders and copy .md files."""
     if not params.services:
-        raise ValueError("data.services must contain at least one service folder")
+        raise ValueError("train.data.services must contain at least one service folder")
 
     raw_dir = Path(params.raw_dir)
     manifest_path = Path(params.manifest_path)
@@ -53,7 +53,9 @@ def fetch_docs(params: DataParams) -> dict:
         _run_git(["remote", "add", "origin", params.repo_url], cwd=tmp_root)
         _run_git(["sparse-checkout", "init", "--cone"], cwd=tmp_root)
         _run_git(["sparse-checkout", "set", *sparse_paths], cwd=tmp_root)
-        _run_git(["fetch", "--depth", "1", "origin", params.ref], cwd=tmp_root)
+        _run_git(
+            ["fetch", "--depth", "1", "--filter=blob:none", "origin", params.ref], cwd=tmp_root
+        )
         _run_git(["checkout", "FETCH_HEAD"], cwd=tmp_root)
         resolved_commit = _run_git(["rev-parse", "HEAD"], cwd=tmp_root)
 
@@ -99,7 +101,7 @@ def fetch_docs(params: DataParams) -> dict:
 
 def main() -> None:
     """CLI entrypoint for the fetch_docs DVC stage."""
-    params = load_params().data
+    params = load_params().train.data
     manifest = fetch_docs(params)
     print(
         f"Fetched {manifest['total_md_files']} markdown files "

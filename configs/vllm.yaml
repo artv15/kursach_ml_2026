@@ -1,0 +1,23 @@
+# Reproducible vLLM OpenAI-compatible inference runtime configuration (Bonus 4.3)
+provider: vllm
+image: "vllm/vllm-openai:v0.7.3"
+model: "Qwen/Qwen2.5-7B-Instruct"
+host: "0.0.0.0"
+port: 8001
+dtype: "auto"
+max_model_len: 8192
+gpu_memory_utilization: 0.90
+served_model_name: "Qwen/Qwen2.5-7B-Instruct"
+
+endpoints:
+  health: "/health"
+  chat_completions: "/v1/chat/completions"
+
+contract:
+  input:
+    model: "string"
+    messages: "list[{role: system|user|assistant, content: string}]"
+    temperature: "float (0.0 - 2.0)"
+    max_tokens: "int (1 - 4096)"
+  output:
+    choices: "list[{message: {role: string, content: string}}]"

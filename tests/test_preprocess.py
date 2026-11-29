@@ -1,6 +1,9 @@
-"""Unit tests for YFM cleaning and chunking strategies."""
+"""Unit tests for YFM cleaning, chunking strategies, and corpus exclusion."""
 
-from yc_rag.data.preprocess import chunk_fixed, chunk_markdown_headers, clean_yfm
+from pathlib import Path
+
+from yc_rag.config import PreprocessParams
+from yc_rag.data.preprocess import chunk_fixed, chunk_markdown_headers, clean_yfm, preprocess_corpus
 
 
 def test_clean_yfm_strips_frontmatter_and_directives() -> None:
@@ -27,7 +30,6 @@ def test_chunk_fixed_respects_size_and_overlap() -> None:
     chunks = chunk_fixed(text, chunk_size=200, chunk_overlap=40)
     assert len(chunks) > 2
     assert all(len(c) <= 200 for c in chunks)
-    # Overlap guarantees end of chunk 0 shares words with start of chunk 1
     tail_words = set(chunks[0].split()[-4:])
     head_words = set(chunks[1].split()[:8])
     assert tail_words & head_words
@@ -35,14 +37,7 @@ def test_chunk_fixed_respects_size_and_overlap() -> None:
 
 def test_chunk_markdown_headers_preserves_breadcrumbs_and_subsplits() -> None:
     long_para = " ".join(["лимит"] * 120)
-    md = (
-        "# Главная\n\n"
-        "Введение в сервис.\n\n"
-        "## Квоты\n\n"
-        f"{long_para}\n\n"
-        "### ВМ\n\n"
-        "Максимум 32 ВМ."
-    )
+    md = f"# Главная\n\nВведение в сервис.\n\n## Квоты\n\n{long_para}\n\n### ВМ\n\nМаксимум 32 ВМ."
     chunks = chunk_markdown_headers(md, title="Главная", chunk_size=260, chunk_overlap=40)
     sections = [sec for sec, _ in chunks]
     assert "Главная" in sections
@@ -50,3 +45,29 @@ def test_chunk_markdown_headers_preserves_breadcrumbs_and_subsplits() -> None:
     assert "Главная > Квоты > ВМ" in sections
     assert sum(1 for sec in sections if sec == "Главная > Квоты") > 1
     assert all(text.startswith(f"[{sec}]\n") for sec, text in chunks)
+
+
+def test_preprocess_corpus_applies_exclude_patterns(tmp_path: Path) -> None:
+    raw_dir = tmp_path / "raw"
+    (raw_dir / "compute").mkdir(parents=True)
+    (raw_dir / "compute" / "limits.md").write_text(
+        "# Квоты\n\n" + "Подробное описание квот виртуальных машин в облаке. " * 4,
+        encoding="utf-8",
+    )
+    (raw_dir / "compute" / "tf-ref.md").write_text(
+        "# Terraform\n\n" + "Справочник ресурсов Terraform для Yandex Cloud. " * 4,
+        encoding="utf-8",
+    )
+
+    params = PreprocessParams(
+        exclude_patterns=["*/tf-ref.md"],
+        min_doc_chars=50,
+        min_chunk_chars=20,
+        output_path=str(tmp_path / "chunks.jsonl"),
+        stats_path=str(tmp_path / "stats.json"),
+    )
+    stats = preprocess_corpus(raw_dir, params)
+    assert stats["total_md_files"] == 2
+    assert stats["excluded_docs"] == 1
+    assert stats["processed_docs"] == 1
+    assert len(stats["chunks_sha256"]) == 64

@@ -6,15 +6,20 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 .ruff_cache/
+.coverage
 .tmp/
 
 # Secrets & local docs
 .env
 *.docx
 
-# DVC-managed data & artifacts
+# DVC-managed data, splits & artifacts
 .dvc_remote/
 data/raw/
 data/processed/
+data/eval/val.jsonl
+data/eval/test.jsonl
 artifacts/
 reports/predictions.jsonl
+reports/coverage.xml
+reports/junit.xml

@@ -4,14 +4,28 @@ stages:
     deps:
       - src/yc_rag/data/fetch_docs.py
     params:
-      - data.repo_url
-      - data.ref
-      - data.locale
-      - data.services
+      - train.data.repo_url
+      - train.data.ref
+      - train.data.locale
+      - train.data.services
     outs:
       - data/raw/yc_docs
     metrics:
       - reports/fetch_manifest.json:
+          cache: false
+
+  split_eval:
+    cmd: python -m yc_rag.data.split_eval
+    deps:
+      - src/yc_rag/data/split_eval.py
+      - data/eval/sample_qa.jsonl
+    params:
+      - train.split
+    outs:
+      - data/eval/val.jsonl
+      - data/eval/test.jsonl
+    metrics:
+      - reports/split_stats.json:
           cache: false
 
   preprocess:
@@ -20,7 +34,7 @@ stages:
       - src/yc_rag/data/preprocess.py
       - data/raw/yc_docs
     params:
-      - preprocess
+      - train.preprocess
     outs:
       - data/processed/chunks.jsonl
     metrics:
@@ -33,9 +47,9 @@ stages:
       - src/yc_rag/retrieval
       - data/processed/chunks.jsonl
     params:
-      - retrieval.type
-      - retrieval.bm25_lemmatize
-      - retrieval.dense_model
+      - train.retrieval.type
+      - train.retrieval.bm25_lemmatize
+      - train.retrieval.dense_model
     outs:
       - artifacts/index
     metrics:
@@ -48,14 +62,11 @@ stages:
       - src/yc_rag/evaluation
       - src/yc_rag/llm
       - artifacts/index
-      - data/eval/sample_qa.jsonl
+      - data/eval/val.jsonl
+      - data/eval/test.jsonl
     params:
-      - retrieval.type
-      - retrieval.top_k
-      - retrieval.rrf_k
-      - retrieval.bm25_weight
-      - retrieval.dense_weight
-      - evaluate
+      - train.evaluate
+      - inference
     outs:
       - reports/predictions.jsonl
     metrics:

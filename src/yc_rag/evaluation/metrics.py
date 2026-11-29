@@ -50,3 +50,32 @@ def token_f1(prediction: str, gold: str) -> float:
     precision = common / len(pred_tokens)
     recall = common / len(gold_tokens)
     return (2 * precision * recall) / (precision + recall)
+
+
+def rouge_l_f1(prediction: str, gold: str) -> float:
+    """Compute ROUGE-L (LCS F1) over normalized Russian/English tokens."""
+    pred_tokens = _normalize_tokens(prediction)
+    gold_tokens = _normalize_tokens(gold)
+    if not pred_tokens and not gold_tokens:
+        return 1.0
+    if not pred_tokens or not gold_tokens:
+        return 0.0
+
+    m, n = len(pred_tokens), len(gold_tokens)
+    prev = [0] * (n + 1)
+    for i in range(1, m + 1):
+        curr = [0] * (n + 1)
+        p_tok = pred_tokens[i - 1]
+        for j in range(1, n + 1):
+            if p_tok == gold_tokens[j - 1]:
+                curr[j] = prev[j - 1] + 1
+            else:
+                curr[j] = max(prev[j], curr[j - 1])
+        prev = curr
+
+    lcs = prev[n]
+    if lcs == 0:
+        return 0.0
+    precision = lcs / m
+    recall = lcs / n
+    return (2 * precision * recall) / (precision + recall)

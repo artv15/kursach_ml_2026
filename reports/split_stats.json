@@ -1,0 +1,37 @@
+{
+  "source_eval_path": "data/eval/sample_qa.jsonl",
+  "seed": 42,
+  "val_ratio": 0.35,
+  "total_examples": 60,
+  "val_examples": 24,
+  "test_examples": 36,
+  "per_service": {
+    "compute": {
+      "val": 4,
+      "test": 6
+    },
+    "iam": {
+      "val": 4,
+      "test": 6
+    },
+    "managed-kubernetes": {
+      "val": 4,
+      "test": 6
+    },
+    "managed-postgresql": {
+      "val": 4,
+      "test": 6
+    },
+    "storage": {
+      "val": 4,
+      "test": 6
+    },
+    "vpc": {
+      "val": 4,
+      "test": 6
+    }
+  },
+  "source_sha256": "6a4c808ab60629b0b1264075749646ec7cee78ffd4b93c59b1c964fc83a1da41",
+  "val_sha256": "14290d44f0d031770e310273c55eea51e0ffee6ca4582cb46ad57d72814e65ec",
+  "test_sha256": "d72905804741dbb2160249a9b7315c0bc606aa288cd2afaaed5e350f46487ac1"
+}

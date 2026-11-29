@@ -2,7 +2,9 @@
   "chunk_strategy": "markdown_headers",
   "chunk_size": 900,
   "chunk_overlap": 150,
+  "exclude_patterns": [],
   "total_md_files": 3354,
+  "excluded_docs": 0,
   "processed_docs": 2973,
   "skipped_docs": 381,
   "qa_docs": 6,
@@ -17,5 +19,6 @@
     "managed-postgresql": 26121,
     "storage": 2740,
     "vpc": 2364
-  }
+  },
+  "chunks_sha256": "5513ba062da47dcf49ff45ec95ab6478f032d1fc76d804e46306ceadef464d31"
 }

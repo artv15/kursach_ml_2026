@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.12.23"
+
+      - name: Set up Python 3.12 and install dependencies
+        run: uv sync --frozen --python 3.12 --extra dev
+
+      - name: Run Ruff lint
+        run: uv run ruff check src tests
+
+      - name: Run Ruff format check
+        run: uv run ruff format --check src tests
+
+      - name: Run pytest with coverage threshold
+        run: >
+          uv run pytest
+          --cov=yc_rag
+          --cov-report=xml:reports/coverage.xml
+          --cov-report=term-missing
+          --cov-fail-under=70
+          --junitxml=reports/junit.xml
+          -v
+
+      - name: Upload test and coverage reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports-${{ github.sha }}
+          path: |
+            reports/junit.xml
+            reports/coverage.xml
+
+  docker-build-smoke:
+    needs: lint-and-test
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Docker image tagged with commit SHA
+        run: |
+          IMAGE_TAG="yc-rag:${{ github.sha }}"
+          docker build -t "$IMAGE_TAG" .
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            docker tag "$IMAGE_TAG" "yc-rag:${GITHUB_REF_NAME}"
+          fi
+
+      - name: Start container and run /health + /docs smoke check
+        run: |
+          docker run -d --name yc-rag-smoke -p 8000:8000 \
+            -e RAG_REQUIRE_LLM=false \
+            "yc-rag:${{ github.sha }}"
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8000/health | grep -q '"status":"ok"'; then
+              echo "Health check passed"
+              break
+            fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8000/health
+          curl -fsS -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8000/docs | grep -q "^200$"
+
+      - name: Clean up smoke-test container
+        if: always()
+        run: docker rm -f yc-rag-smoke || true
