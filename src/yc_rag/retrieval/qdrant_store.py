@@ -6,6 +6,7 @@ import argparse
 import json
 import logging
 import time
+import uuid
 from pathlib import Path
 
 import httpx
@@ -36,6 +37,16 @@ def _import_qdrant_deps():
             UnexpectedResponse,
         ),
     )
+
+
+def _extract_doc_type(doc_id: str) -> str:
+    """Derive document category (concepts, operations, cli-ref, qa, etc.) from doc_id."""
+    parts = [p for p in doc_id.strip("/").split("/") if p]
+    if len(parts) >= 3:
+        return parts[1]
+    if len(parts) == 2:
+        return "qa" if "qa" in parts[1].lower() else "overview"
+    return "other"
 
 
 def sync_faiss_to_qdrant(
@@ -99,14 +110,15 @@ def sync_faiss_to_qdrant(
     )
 
     if qdrant_url:
-        try:
-            qclient.create_payload_index(
-                collection_name=collection_name,
-                field_name="service",
-                field_schema=models.PayloadSchemaType.KEYWORD,
-            )
-        except retry_errors as exc:  # pragma: no cover - optional index fallback
-            logger.debug("Skipping payload index creation on 'service': %s", exc)
+        for field in ("service", "doc_type"):
+            try:
+                qclient.create_payload_index(
+                    collection_name=collection_name,
+                    field_name=field,
+                    field_schema=models.PayloadSchemaType.KEYWORD,
+                )
+            except retry_errors as exc:  # pragma: no cover - optional index fallback
+                logger.debug("Skipping payload index creation on '%s': %s", field, exc)
 
     if num_chunks > 0:
         vectors = np.asarray(index.reconstruct_n(0, num_chunks), dtype=np.float32)
@@ -114,12 +126,17 @@ def sync_faiss_to_qdrant(
             end = min(num_chunks, start + batch_size)
             points = [
                 models.PointStruct(
-                    id=idx,
+                    id=str(
+                        uuid.uuid5(
+                            uuid.NAMESPACE_URL, chunks[idx].get("chunk_id") or f"chunk-{idx}"
+                        )
+                    ),
                     vector=vectors[idx].tolist(),
                     payload={
                         "chunk_id": chunks[idx].get("chunk_id", ""),
                         "doc_id": chunks[idx].get("doc_id", ""),
                         "service": chunks[idx].get("service", ""),
+                        "doc_type": _extract_doc_type(chunks[idx].get("doc_id", "")),
                         "title": chunks[idx].get("title", ""),
                         "section": chunks[idx].get("section", ""),
                         "text": chunks[idx].get("text", ""),

@@ -11,7 +11,11 @@ from qdrant_client import QdrantClient
 
 from yc_rag.retrieval.bm25 import BM25Retriever
 from yc_rag.retrieval.hybrid import HybridRetriever
-from yc_rag.retrieval.qdrant_store import QdrantDenseRetriever, sync_faiss_to_qdrant
+from yc_rag.retrieval.qdrant_store import (
+    QdrantDenseRetriever,
+    _extract_doc_type,
+    sync_faiss_to_qdrant,
+)
 
 
 class _StubModel:
@@ -76,6 +80,12 @@ def _create_synthetic_index(index_dir: Path) -> list[dict]:
     return chunks
 
 
+def test_extract_doc_type() -> None:
+    assert _extract_doc_type("compute/cli-ref/gpu-cluster/update.md") == "cli-ref"
+    assert _extract_doc_type("storage/qa.md") == "qa"
+    assert _extract_doc_type("vpc/index.md") == "overview"
+
+
 def test_sync_faiss_to_qdrant_and_search(tmp_path: Path) -> None:
     index_dir = tmp_path / "index"
     chunks = _create_synthetic_index(index_dir)
@@ -97,6 +107,7 @@ def test_sync_faiss_to_qdrant_and_search(tmp_path: Path) -> None:
     assert len(hits) == 2
     assert hits[0]["doc_id"] == "managed-postgresql/concepts/sql-limits.md"
     assert hits[0]["service"] == "managed-postgresql"
+    assert hits[0]["doc_type"] == "concepts"
     assert hits[0]["score"] > hits[1]["score"]
 
     bm25 = BM25Retriever.build(chunks, lemmatize=False)
