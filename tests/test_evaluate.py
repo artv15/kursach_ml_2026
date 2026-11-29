@@ -68,7 +68,8 @@ def test_run_evaluation_retrieval_and_rag_modes(tmp_path: Path, monkeypatch) -> 
                         }
                     ),
                 }
-            )
+            ),
+            "inference": params.inference.model_copy(update={"retriever_type": "bm25"}),
         }
     )
     build_index(params)

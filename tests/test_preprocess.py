@@ -71,3 +71,39 @@ def test_preprocess_corpus_applies_exclude_patterns(tmp_path: Path) -> None:
     assert stats["excluded_docs"] == 1
     assert stats["processed_docs"] == 1
     assert len(stats["chunks_sha256"]) == 64
+
+
+def test_clean_yfm_resolves_vars_and_service_header(tmp_path: Path) -> None:
+    raw = (
+        "---\n"
+        "title: Ограничения SQL\n"
+        "---\n"
+        "# Ограничения для команд SQL\n\n"
+        "В сервисе {{ mpg-short-name }} нельзя менять настройки {{ PG }}.\n"
+        "Неизвестная переменная {{ unknown-var }} убирается без двойного пробела.\n"
+    )
+    cleaned = clean_yfm(raw, resolve_vars=True)
+    assert "Managed Service for PostgreSQL" in cleaned
+    assert "настройки PostgreSQL." in cleaned
+    assert "  " not in cleaned
+    assert " ." not in cleaned
+
+    raw_dir = tmp_path / "raw"
+    (raw_dir / "managed-postgresql" / "concepts").mkdir(parents=True)
+    (raw_dir / "managed-postgresql" / "concepts" / "sql-limits.md").write_text(
+        raw + "Дополнительный текст для прохождения минимальной длины документа. " * 2,
+        encoding="utf-8",
+    )
+    out_path = tmp_path / "chunks.jsonl"
+    params = PreprocessParams(
+        resolve_yfm_vars=True,
+        include_service_header=True,
+        min_doc_chars=50,
+        min_chunk_chars=20,
+        output_path=str(out_path),
+        stats_path=str(tmp_path / "stats.json"),
+    )
+    preprocess_corpus(raw_dir, params)
+    chunk_text = out_path.read_text(encoding="utf-8")
+    assert "[Yandex Managed Service for PostgreSQL | Ограничения для команд SQL]" in chunk_text
+    assert "Managed Service for PostgreSQL" in chunk_text

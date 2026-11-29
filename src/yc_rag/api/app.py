@@ -44,6 +44,7 @@ class HealthResponse(BaseModel):
     model_version: str
     artifact_id: str | None = None
     retriever_type: str
+    vector_backend: str = "faiss"
     available_retrievers: list[str] = Field(default_factory=list)
     llm_model: str
 
@@ -131,7 +132,13 @@ def get_settings() -> LLMSettings:
 
 @lru_cache(maxsize=4)
 def _cached_retriever(
-    index_dir: str, retriever_type: str, rrf_k: int, bm25_w: float, dense_w: float
+    index_dir: str,
+    retriever_type: str,
+    rrf_k: int,
+    bm25_w: float,
+    dense_w: float,
+    qdrant_url: str = "",
+    qdrant_collection: str = "yc_docs_chunks",
 ):
     params = load_params()
     inf = params.inference.model_copy(
@@ -142,7 +149,12 @@ def _cached_retriever(
             "dense_weight": dense_w,
         }
     )
-    return load_retriever(inf, index_dir=index_dir)
+    return load_retriever(
+        inf,
+        index_dir=index_dir,
+        qdrant_url=qdrant_url,
+        qdrant_collection=qdrant_collection,
+    )
 
 
 def _load_retriever_or_503(
@@ -159,8 +171,10 @@ def _load_retriever_or_503(
             inf.rrf_k,
             inf.bm25_weight,
             inf.dense_weight,
+            settings.qdrant_url,
+            settings.qdrant_collection,
         )
-    except (FileNotFoundError, ImportError) as exc:
+    except (FileNotFoundError, ImportError, RuntimeError) as exc:
         raise HTTPException(
             status_code=503,
             detail=f"Retriever '{target_type}' not available: {exc}",
@@ -219,11 +233,14 @@ def health(
             params.inference.rrf_k,
             params.inference.bm25_weight,
             params.inference.dense_weight,
+            settings.qdrant_url,
+            settings.qdrant_collection,
         )
         index_loaded = True
-    except (FileNotFoundError, ImportError):
+    except (FileNotFoundError, ImportError, RuntimeError):
         index_loaded = False
 
+    vector_backend = "qdrant" if settings.qdrant_url.strip() else "faiss"
     return HealthResponse(
         status="ok",
         ready=index_loaded,
@@ -231,6 +248,7 @@ def health(
         model_version=params.inference.model_version,
         artifact_id=meta.get("artifact_id"),
         retriever_type=params.inference.retriever_type,
+        vector_backend=vector_backend,
         available_retrievers=available,
         llm_model=settings.llm_model or "unconfigured",
     )

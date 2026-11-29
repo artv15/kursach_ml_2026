@@ -30,6 +30,8 @@ class PreprocessParams(BaseModel):
     chunk_overlap: int = 150
     min_doc_chars: int = 100
     min_chunk_chars: int = 80
+    resolve_yfm_vars: bool = True
+    include_service_header: bool = True
     exclude_patterns: list[str] = Field(default_factory=list)
     output_path: str = "data/processed/chunks.jsonl"
     stats_path: str = "reports/corpus_stats.json"
@@ -109,6 +111,8 @@ class LLMSettings(BaseSettings):
     rag_index_dir: str = "artifacts/index"
     rag_params_path: str = "params.yaml"
     rag_require_llm: bool = False
+    qdrant_url: str = ""
+    qdrant_collection: str = "yc_docs_chunks"
 
     def validate_llm_ready(self) -> None:
         """Fail fast with an actionable error if required LLM env variables are missing."""

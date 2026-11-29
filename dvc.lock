@@ -39,8 +39,8 @@ stages:
       nfiles: 3354
     - path: src/yc_rag/data/preprocess.py
       hash: md5
-      md5: ebbeceaae7902faeb9e96e1d9d1a241f
-      size: 8530
+      md5: 4ec6683dde14b9e5c090ba8c424e377c
+      size: 11607
     params:
       params.yaml:
         train.preprocess:
@@ -49,45 +49,49 @@ stages:
           chunk_overlap: 150
           min_doc_chars: 100
           min_chunk_chars: 80
-          exclude_patterns: []
+          resolve_yfm_vars: true
+          include_service_header: true
+          exclude_patterns:
+          - '*/tf-ref.md'
+          - '*/api-ref/*'
           output_path: data/processed/chunks.jsonl
           stats_path: reports/corpus_stats.json
     outs:
     - path: data/processed/chunks.jsonl
       hash: md5
-      md5: f1df14429b8f0643760a0e5b199e5e9d
-      size: 54570433
+      md5: 1609a7b6ff50ebb00805ea1a51fc05c4
+      size: 15322711
     - path: reports/corpus_stats.json
       hash: md5
-      md5: 5c756eec63cd252a25cd54c4e5ddf49c
-      size: 607
+      md5: fb3f94c20501520c443826c414e64430
+      size: 716
   build_index:
     cmd: python -m yc_rag.retrieval.index
     deps:
     - path: data/processed/chunks.jsonl
       hash: md5
-      md5: f1df14429b8f0643760a0e5b199e5e9d
-      size: 54570433
+      md5: 1609a7b6ff50ebb00805ea1a51fc05c4
+      size: 15322711
     - path: src/yc_rag/retrieval
       hash: md5
-      md5: 71a7eb5d2124c00b07e6416f5364c092.dir
-      size: 34125
+      md5: 78d85aaca91a219b99d8cee69774eea6.dir
+      size: 34976
       nfiles: 10
     params:
       params.yaml:
         train.retrieval.bm25_lemmatize: true
-        train.retrieval.dense_model: intfloat/multilingual-e5-base
-        train.retrieval.type: bm25
+        train.retrieval.dense_model: intfloat/multilingual-e5-small
+        train.retrieval.type: hybrid
     outs:
     - path: artifacts/index
       hash: md5
-      md5: 4df1e464dcfead2b1510ee781639d59c.dir
-      size: 71548114
-      nfiles: 3
+      md5: 591c0c356a8fc92f5b504daa106355d2.dir
+      size: 38432642
+      nfiles: 5
     - path: reports/index_stats.json
       hash: md5
-      md5: 6de62281cf9ef3f5ee5f5386bae698d9
-      size: 211
+      md5: 809a589d35edcf080cb104d7ab7c7323
+      size: 256
   split_eval:
     cmd: python -m yc_rag.data.split_eval
     deps:
@@ -126,9 +130,9 @@ stages:
     deps:
     - path: artifacts/index
       hash: md5
-      md5: 4df1e464dcfead2b1510ee781639d59c.dir
-      size: 71548114
-      nfiles: 3
+      md5: 591c0c356a8fc92f5b504daa106355d2.dir
+      size: 38432642
+      nfiles: 5
     - path: data/eval/test.jsonl
       hash: md5
       md5: 1b268596cdd39bc1397a857332c5059d
@@ -139,19 +143,19 @@ stages:
       size: 16590
     - path: src/yc_rag/evaluation
       hash: md5
-      md5: 2fcaa4974ae6cf999cda0521d29389ad.dir
+      md5: 445d6e1335e636696b71228dc9fd322f.dir
       size: 24006
       nfiles: 6
     - path: src/yc_rag/llm
       hash: md5
-      md5: f0d095a239f23470c422fae565166cbf.dir
+      md5: e010367843492ab7ba1b3633f05b3732.dir
       size: 9864
       nfiles: 4
     params:
       params.yaml:
         inference:
-          model_version: v1.0.0-bm25
-          retriever_type: bm25
+          model_version: v2.0.0-hybrid
+          retriever_type: hybrid
           top_k: 5
           rrf_k: 60
           bm25_weight: 0.5
@@ -169,9 +173,9 @@ stages:
     outs:
     - path: reports/metrics.json
       hash: md5
-      md5: 873e4dddb8c9b1cc5d97505e227ec996
-      size: 402
+      md5: c98985ce61b4fd32b680abaf91fff63b
+      size: 405
     - path: reports/predictions.jsonl
       hash: md5
-      md5: 27183c217d931e2246bad747630fcf39
-      size: 53956
+      md5: f35a554287d6e519bce9d1ff828ab2c3
+      size: 55779

@@ -15,8 +15,7 @@ COPY src/ ./src/
 COPY params.yaml ./
 RUN uv sync --frozen --no-dev --extra ui
 
-RUN useradd --create-home --uid 1000 --shell /bin/bash appuser \
-    && chown -R appuser:appuser /app
+RUN useradd --create-home --uid 1000 --shell /bin/bash appuser
 
 USER appuser
 

@@ -1,11 +1,12 @@
 {
-  "artifact_id": "3fe87a427852",
-  "retriever_type": "bm25",
+  "artifact_id": "029d26a369be",
+  "retriever_type": "hybrid",
   "built_components": [
-    "bm25"
+    "bm25",
+    "dense"
   ],
-  "num_chunks": 46080,
+  "num_chunks": 12061,
   "bm25_lemmatize": true,
-  "dense_model": null,
-  "build_seconds": 5.487
+  "dense_model": "intfloat/multilingual-e5-small",
+  "build_seconds": 80.647
 }

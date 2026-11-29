@@ -2,23 +2,28 @@
   "chunk_strategy": "markdown_headers",
   "chunk_size": 900,
   "chunk_overlap": 150,
-  "exclude_patterns": [],
+  "resolve_yfm_vars": true,
+  "include_service_header": true,
+  "exclude_patterns": [
+    "*/tf-ref.md",
+    "*/api-ref/*"
+  ],
   "total_md_files": 3354,
-  "excluded_docs": 0,
-  "processed_docs": 2973,
-  "skipped_docs": 381,
-  "qa_docs": 6,
-  "total_chunks": 46080,
-  "char_len_avg": 746.8,
-  "char_len_p50": 857.0,
+  "excluded_docs": 1085,
+  "processed_docs": 1917,
+  "skipped_docs": 352,
+  "qa_docs": 8,
+  "total_chunks": 12061,
+  "char_len_avg": 721.6,
+  "char_len_p50": 837.0,
   "char_len_p95": 896.0,
   "per_service_chunks": {
-    "compute": 8594,
-    "iam": 2816,
-    "managed-kubernetes": 3445,
-    "managed-postgresql": 26121,
-    "storage": 2740,
-    "vpc": 2364
+    "compute": 4058,
+    "iam": 1383,
+    "managed-kubernetes": 2374,
+    "managed-postgresql": 1735,
+    "storage": 1450,
+    "vpc": 1061
   },
-  "chunks_sha256": "5513ba062da47dcf49ff45ec95ab6478f032d1fc76d804e46306ceadef464d31"
+  "chunks_sha256": "bde037bd02c15f867a53ae80ea80170ba49e0c69721e30bd24c439ac2ae5a546"
 }

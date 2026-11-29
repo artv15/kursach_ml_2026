@@ -12,25 +12,76 @@ import numpy as np
 
 from yc_rag.config import PreprocessParams, load_params
 
+YFM_PRESETS: dict[str, str] = {
+    "TF": "Terraform",
+    "yandex-cloud": "Yandex Cloud",
+    "k8s": "Kubernetes",
+    "PG": "PostgreSQL",
+    "oslogin": "OS Login",
+    "ig-name": "Instance Groups",
+    "alb-name": "Yandex Application Load Balancer",
+    "marketplace-full-name": "Yandex Cloud Marketplace",
+    "compute-name": "Yandex Compute Cloud",
+    "compute-full-name": "Yandex Compute Cloud",
+    "compute-short-name": "Compute Cloud",
+    "iam-name": "Yandex IAM",
+    "iam-full-name": "Yandex Identity and Access Management",
+    "iam-short-name": "IAM",
+    "vpc-name": "Yandex VPC",
+    "vpc-full-name": "Yandex Virtual Private Cloud",
+    "vpc-short-name": "VPC",
+    "objstorage-name": "Yandex Object Storage",
+    "objstorage-full-name": "Yandex Object Storage",
+    "objstorage-short-name": "Object Storage",
+    "mpg-name": "Yandex Managed Service for PostgreSQL",
+    "mpg-full-name": "Yandex Managed Service for PostgreSQL",
+    "mpg-short-name": "Managed Service for PostgreSQL",
+    "managed-k8s-name": "Yandex Managed Service for Kubernetes",
+    "managed-k8s-full-name": "Yandex Managed Service for Kubernetes",
+    "managed-k8s-short-name": "Managed Service for Kubernetes",
+    "yc-mdb-pg": "yc managed-postgresql",
+    "yc-k8s": "yc managed-kubernetes",
+    "yc-compute-ig": "yc compute instance-group",
+}
+
+SERVICE_DISPLAY_NAMES: dict[str, str] = {
+    "compute": "Yandex Compute Cloud",
+    "iam": "Yandex IAM",
+    "storage": "Yandex Object Storage",
+    "vpc": "Yandex VPC",
+    "managed-postgresql": "Yandex Managed Service for PostgreSQL",
+    "managed-kubernetes": "Yandex Managed Service for Kubernetes",
+}
+
 _FRONTMATTER_RE = re.compile(r"\A---\s*\n.*?\n---\s*\n", re.DOTALL)
 _YFM_TAG_RE = re.compile(r"\{%-?\s*.*?\s*-?%\}", re.DOTALL)
-_YFM_VAR_RE = re.compile(r"\{\{\s*[^}]+\s*\}\}")
+_YFM_VAR_RE = re.compile(r"\{\{\s*([^}]+?)\s*\}\}")
 _MD_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\([^)]+\)")
 _MD_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
 _ANCHOR_RE = re.compile(r"\{#[^}]+\}")
 _HEADING_RE = re.compile(r"^(#{1,3})\s+(.+?)\s*$", re.MULTILINE)
+_MULTI_SPACE_RE = re.compile(r"[ \t]{2,}")
+_SPACE_BEFORE_PUNCT_RE = re.compile(r"\s+([.,:;!?])")
 _MULTI_NEWLINE_RE = re.compile(r"\n{3,}")
 
 
-def clean_yfm(text: str) -> str:
-    """Strip YAML frontmatter, Diplodoc/YFM directives, and inline link URLs."""
+def clean_yfm(text: str, resolve_vars: bool = True) -> str:
+    """Strip YAML frontmatter/Diplodoc tags and optionally resolve known YFM variables."""
     cleaned = _FRONTMATTER_RE.sub("", text.replace("\r\n", "\n"))
     cleaned = _YFM_TAG_RE.sub("", cleaned)
-    cleaned = _YFM_VAR_RE.sub("", cleaned)
+    if resolve_vars:
+        cleaned = _YFM_VAR_RE.sub(lambda m: YFM_PRESETS.get(m.group(1).strip(), ""), cleaned)
+    else:
+        cleaned = _YFM_VAR_RE.sub("", cleaned)
     cleaned = _MD_IMAGE_RE.sub(lambda m: m.group(1), cleaned)
     cleaned = _MD_LINK_RE.sub(lambda m: m.group(1), cleaned)
     cleaned = _ANCHOR_RE.sub("", cleaned)
-    lines = [line.rstrip() for line in cleaned.splitlines()]
+
+    lines: list[str] = []
+    for line in cleaned.splitlines():
+        normalized = _MULTI_SPACE_RE.sub(" ", line.strip())
+        normalized = _SPACE_BEFORE_PUNCT_RE.sub(r"\1", normalized)
+        lines.append(normalized)
     cleaned = "\n".join(lines)
     cleaned = _MULTI_NEWLINE_RE.sub("\n\n", cleaned)
     return cleaned.strip()
@@ -105,16 +156,26 @@ def _split_markdown_sections(text: str, doc_title: str) -> list[tuple[str, str]]
     return sections
 
 
+def _format_header(section: str, service_label: str) -> str:
+    if not service_label:
+        return section
+    if not section or section.lower() == service_label.lower():
+        return service_label
+    return f"{service_label} | {section}"
+
+
 def chunk_markdown_headers(
     text: str,
     title: str,
     chunk_size: int,
     chunk_overlap: int,
+    service_label: str = "",
 ) -> list[tuple[str, str]]:
     """Chunk markdown by heading hierarchy, sub-splitting oversized sections."""
     results: list[tuple[str, str]] = []
     for section, body in _split_markdown_sections(text, title):
-        prefix = f"[{section}]\n"
+        header = _format_header(section, service_label)
+        prefix = f"[{header}]\n"
         budget = max(120, chunk_size - len(prefix))
         for part in chunk_fixed(body, budget, min(chunk_overlap, budget // 2)):
             results.append((section, f"{prefix}{part}"))
@@ -152,10 +213,13 @@ def preprocess_corpus(
             continue
 
         service = rel.parts[0] if len(rel.parts) > 1 else "unknown"
+        service_label = (
+            SERVICE_DISPLAY_NAMES.get(service, service) if params.include_service_header else ""
+        )
         is_qa = "/qa/" in f"/{doc_id.lower()}" or md_path.name.lower() == "qa.md"
 
         raw_text = md_path.read_text(encoding="utf-8", errors="ignore")
-        cleaned = clean_yfm(raw_text)
+        cleaned = clean_yfm(raw_text, resolve_vars=params.resolve_yfm_vars)
         if len(cleaned) < params.min_doc_chars:
             skipped_docs += 1
             continue
@@ -166,12 +230,21 @@ def preprocess_corpus(
         title = extract_title(cleaned, fallback=md_path.stem)
 
         if params.chunk_strategy == "fixed":
+            header = _format_header(title, service_label)
+            prefix = f"[{header}]\n" if service_label else ""
+            budget = max(120, params.chunk_size - len(prefix))
             pairs = [
-                (title, piece)
-                for piece in chunk_fixed(cleaned, params.chunk_size, params.chunk_overlap)
+                (title, f"{prefix}{piece}")
+                for piece in chunk_fixed(cleaned, budget, params.chunk_overlap)
             ]
         else:
-            pairs = chunk_markdown_headers(cleaned, title, params.chunk_size, params.chunk_overlap)
+            pairs = chunk_markdown_headers(
+                cleaned,
+                title,
+                params.chunk_size,
+                params.chunk_overlap,
+                service_label=service_label,
+            )
 
         doc_chunk_idx = 0
         for section, chunk_text in pairs:
@@ -203,6 +276,8 @@ def preprocess_corpus(
         "chunk_strategy": params.chunk_strategy,
         "chunk_size": params.chunk_size,
         "chunk_overlap": params.chunk_overlap,
+        "resolve_yfm_vars": params.resolve_yfm_vars,
+        "include_service_header": params.include_service_header,
         "exclude_patterns": params.exclude_patterns,
         "total_md_files": len(md_files),
         "excluded_docs": excluded_docs,

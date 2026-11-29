@@ -70,8 +70,11 @@ def main() -> None:
                 f"**Model version:** `{h.get('model_version')}`  \n"
                 f"**Artifact ID:** `{h.get('artifact_id')}`  \n"
                 f"**LLM:** `{h.get('llm_model')}`  \n"
-                f"**Default retriever:** `{h.get('retriever_type')}`"
+                f"**Default retriever:** `{h.get('retriever_type')}`  \n"
+                f"**Vector store:** `{h.get('vector_backend', 'faiss')}`"
             )
+            if h.get("vector_backend") == "qdrant":
+                st.caption("Qdrant Dashboard: http://localhost:6333/dashboard")
             options = h.get("available_retrievers") or ["bm25", "dense", "hybrid"]
             default_ret = h.get("retriever_type")
             default_idx = options.index(default_ret) if default_ret in options else 0
@@ -81,7 +84,7 @@ def main() -> None:
             default_idx = 0
 
         retriever_type = st.selectbox("Retriever", options=options, index=default_idx)
-        top_k = st.slider("Top-K chunks", min_value=1, max_value=15, value=5)
+        top_k = st.slider("Top-K chunks", min_value=1, max_value=20, value=5)
 
         st.divider()
         st.subheader("Quick Sample Questions")

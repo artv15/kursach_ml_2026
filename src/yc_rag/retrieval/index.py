@@ -11,6 +11,7 @@ from yc_rag.config import InferenceParams, PipelineParams, load_params
 from yc_rag.retrieval.bm25 import BM25Retriever
 from yc_rag.retrieval.dense import DenseRetriever
 from yc_rag.retrieval.hybrid import HybridRetriever
+from yc_rag.retrieval.qdrant_store import QdrantDenseRetriever
 
 
 def load_chunks(chunks_path: str | Path) -> list[dict]:
@@ -75,15 +76,30 @@ def build_index(params: PipelineParams) -> dict:
     return stats
 
 
-def load_retriever(inf_cfg: InferenceParams, index_dir: str | Path):
-    """Instantiate the configured retriever from disk."""
+def load_retriever(
+    inf_cfg: InferenceParams,
+    index_dir: str | Path,
+    qdrant_url: str = "",
+    qdrant_collection: str = "yc_docs_chunks",
+):
+    """Instantiate the configured retriever from disk or Qdrant."""
     target_dir = Path(index_dir)
     if inf_cfg.retriever_type == "bm25":
         return BM25Retriever.load(target_dir)
+
+    if qdrant_url.strip():
+        dense = QdrantDenseRetriever.from_index_dir(
+            target_dir,
+            qdrant_url=qdrant_url.strip(),
+            collection_name=qdrant_collection,
+        )
+    else:
+        dense = DenseRetriever.load(target_dir)
+
     if inf_cfg.retriever_type == "dense":
-        return DenseRetriever.load(target_dir)
+        return dense
+
     bm25 = BM25Retriever.load(target_dir)
-    dense = DenseRetriever.load(target_dir)
     return HybridRetriever(
         bm25=bm25,
         dense=dense,

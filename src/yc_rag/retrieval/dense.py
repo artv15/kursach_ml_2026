@@ -48,18 +48,25 @@ class DenseRetriever:
         cls,
         chunks: list[dict],
         model_name: str = "intfloat/multilingual-e5-base",
-        batch_size: int = 32,
+        batch_size: int | None = None,
     ) -> DenseRetriever:
         """Encode chunks and build a normalized FAISS IndexFlatIP."""
         faiss, sentence_transformer_cls = _import_dense_deps()
         model = sentence_transformer_cls(model_name)
+        is_cuda = str(model.device).startswith("cuda")
+        eff_batch_size = batch_size or (128 if is_cuda else 64)
         prefix = "passage: " if "e5" in model_name.lower() else ""
         texts = [f"{prefix}{c['text']}" for c in chunks]
+        print(
+            f"Encoding {len(texts)} chunks with {model_name} on {model.device} "
+            f"(batch_size={eff_batch_size})...",
+            flush=True,
+        )
         embeddings = model.encode(
             texts,
-            batch_size=batch_size,
+            batch_size=eff_batch_size,
             normalize_embeddings=True,
-            show_progress_bar=False,
+            show_progress_bar=True,
         )
         vectors = np.asarray(embeddings, dtype=np.float32)
         index = faiss.IndexFlatIP(vectors.shape[1])

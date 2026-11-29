@@ -62,7 +62,8 @@ def _build_temp_index(tmp_path: Path) -> tuple[PipelineParams, Path]:
                         }
                     ),
                 }
-            )
+            ),
+            "inference": params.inference.model_copy(update={"retriever_type": "bm25"}),
         }
     )
     build_index(params)
