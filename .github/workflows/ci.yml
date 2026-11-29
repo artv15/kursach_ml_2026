@@ -27,7 +27,7 @@ jobs:
           version: "0.12.23"
 
       - name: Set up Python 3.12 and install dependencies
-        run: uv sync --frozen --python 3.12 --extra dev
+        run: uv sync --frozen --python 3.12 --extra dev --extra dense
 
       - name: Run Ruff lint
         run: uv run ruff check src tests

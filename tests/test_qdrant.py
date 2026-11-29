@@ -5,9 +5,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import faiss
 import numpy as np
-from qdrant_client import QdrantClient
+import pytest
+
+faiss = pytest.importorskip("faiss")
+QdrantClient = pytest.importorskip("qdrant_client").QdrantClient
 
 from yc_rag.retrieval.bm25 import BM25Retriever
 from yc_rag.retrieval.hybrid import HybridRetriever

@@ -81,6 +81,8 @@ def test_run_evaluation_retrieval_and_rag_modes(tmp_path: Path, monkeypatch) -> 
     assert ret_summary["recall_at_k"] == 1.0
     assert ret_summary["exact_match"] is None
 
+    monkeypatch.setenv("LLM_BASE_URL", "http://localhost:8001/v1")
+    monkeypatch.setenv("LLM_MODEL", "fake-model")
     monkeypatch.setattr(eval_mod, "LLMClient", _FakeLLM)
     rag_summary = eval_mod.run_evaluation(params, mode_override="rag", split_override="val")
     assert rag_summary["mode"] == "rag"
