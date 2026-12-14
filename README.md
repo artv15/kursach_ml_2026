@@ -1,88 +1,72 @@
-# Yandex Cloud Docs RAG (NLP Variant 20 + MLOps)
+# Yandex Cloud Docs RAG
 
-Reproducible Russian Retrieval-Augmented Generation (RAG) system comparing **Plain LLM** vs **RAG** (`BM25`, `Dense`, `Hybrid RRF`) over official Yandex Cloud Markdown documentation (`yandex-cloud/docs`).
+RAG-система для ответов на вопросы по русскоязычной документации Yandex Cloud. Проект сделан в рамках курсовой работы по NLP и MLOps: здесь сравниваются ответы обычной LLM и RAG с разными вариантами поиска (BM25, dense и гибридный RRF).
 
-## 1. Purpose
+## Как всё устроено
 
-- **NLP Coursework (Variant 20):** Experimentally measure how RAG affects answer quality and grounding compared to a Plain LLM on domain-specific Russian documentation.
-- **MLOps Coursework:** Provide an end-to-end reproducible ML lifecycle — pinned Git/uv environment, DVC data/preprocessing versioning and experiment tracking, split `train`/`inference` config, automated tests, FastAPI `/health` + `/predict` + `/docs` serving, non-root Docker packaging, vLLM inference provider config, and CI.
+Пайплайн описан в `dvc.yaml` и состоит из пяти стадий:
 
-## 2. Architecture
+1. `fetch_docs` — забирает из `yandex-cloud/docs` (зафиксированный коммит в `params.yaml`) русскую документацию по 6 сервисам: `compute`, `iam`, `storage`, `vpc`, `managed-postgresql`, `managed-kubernetes`.
+2. `split_eval` — стратифицированно делит `data/eval/sample_qa.jsonl` (60 вопросов, по 10 на сервис) на `val` (24) и `test` (36).
+3. `preprocess` — чистит YFM-разметку, отфильтровывает шумные справочники (`tf-ref.md`, `api-ref/*`) и режет документы на чанки по заголовкам (~12 тыс. чанков).
+4. `build_index` — строит индекс BM25 с лемматизацией (`pymorphy3`) и/или векторный индекс на `intfloat/multilingual-e5-small`. Артефакты кладутся в `artifacts/index/` с `artifact_id` в `index_meta.json`.
+5. `evaluate` — прогоняет оценку (`retrieval_only`, `plain_llm` или `rag`) и сохраняет метрики в `reports/metrics.json`.
 
-### ML & Inference Pipeline
+Для инференса есть FastAPI-сервис (`/health`, `/retrieve`, `/predict`, `/docs`) и простой интерфейс на Streamlit. По умолчанию dense-поиск работает через локальный FAISS, а если задать `QDRANT_URL` (как в `docker-compose.yml`), эмбеддинги индексируются и ищутся в Qdrant. LLM подключается по OpenAI-совместимому API (локальный vLLM или туннель из Colab).
 
-```mermaid
-flowchart LR
-    P["params.yaml (train / inference)"] --> F["fetch_docs (sparse git clone)"]
-    F --> R["data/raw/yc_docs (.md)"]
-    R --> PR["preprocess (YFM clean + chunk)"]
-    S0["data/eval/sample_qa.jsonl"] --> SP["split_eval (stratified val/test)"]
-    PR --> C["data/processed/chunks.jsonl"]
-    C --> BI["build_index (BM25 / Dense / Hybrid)"]
-    BI --> A["artifacts/index + index_meta.json"]
-    A --> EV["evaluate (Plain LLM vs RAG)"]
-    SP --> EV
-    EV --> M["reports/metrics.json"]
-    A --> API["FastAPI (:8000 /health, /predict, /retrieve, /docs)"]
-    VLLM["vLLM OpenAI Runtime (:8001 /v1)"] <--> API
-    API <--> UI["Streamlit Playground (:8501)"]
-```
+## Результаты
 
-### Continuous Integration (`.github/workflows/ci.yml`)
+Актуальные замеры из `reports/metrics.json` и DVC-экспериментов (`top_k=5`, `temperature=0.0`):
 
-```mermaid
-flowchart LR
-    T["PR to main / Push main / Tag v*"] --> L["lint-and-test: ruff check + ruff format + pytest --cov>=70%"]
-    L --> U["Upload junit.xml + coverage.xml"]
-    L --> D["docker-build-smoke: build yc-rag:<sha>"]
-    D --> H["Run container -> GET /health + GET /docs"]
-    H --> C["Cleanup container (always)"]
-```
+| Эксперимент | Режим | Сплит | Ретривер | Recall@5 | MRR@5 | Token F1 | ROUGE-L F1 |
+|---|---|---|---|---:|---:|---:|---:|
+| `plain-llm-val` | `plain_llm` | `val` (24) | — | — | — | 0.1659 | 0.1258 |
+| `bm25-rag-val` | `rag` | `val` (24) | `bm25` (v1) | 0.9167 | 0.7569 | 0.3749 | 0.3196 |
+| `bm25-rag-v2-val` | `rag` | `val` (24) | `bm25` (v2) | 0.9583 | 0.9042 | 0.4046 | 0.3492 |
+| `v2.0.0-hybrid` | `rag` | `test` (36) | `hybrid` | 0.9722 | 0.9120 | 0.4292 | 0.4001 |
 
-## 3. Environment Requirements & Setup
+## Установка
 
-- **Python:** `3.12` (pinned in `.python-version` and `pyproject.toml`)
-- **Package manager:** `uv` (`0.12+`)
-- **Docker:** Docker Engine / Docker Desktop (for container build and vLLM runtime)
+Нужен Python 3.12 и [uv](https://docs.astral.sh/uv/).
 
-Restore the exact locked environment:
+Базовое окружение (BM25 + разработка):
 
 ```bash
 uv sync --frozen --python 3.12 --extra dev
 ```
 
-Optional dense embeddings & FAISS (`sentence-transformers`, `faiss-cpu`):
+С dense-эмбеддингами, FAISS, Qdrant и UI:
 
 ```bash
-uv sync --frozen --python 3.12 --extra dev --extra dense
+uv sync --frozen --python 3.12 --extra dev --extra dense --extra ui
 ```
 
-Configure runtime environment variables (never commit `.env`):
+Настройки LLM и Qdrant читаются из `.env` (файл в git не попадает):
 
 ```bash
 cp .env.example .env
-# Edit LLM_BASE_URL, LLM_API_KEY, LLM_MODEL (e.g., Colab vLLM tunnel or local vLLM)
+# заполнить LLM_BASE_URL, LLM_API_KEY, LLM_MODEL и при необходимости QDRANT_URL
 ```
 
-## 4. Reproducing Data, Index, and Experiments (DVC)
+## Данные, индекс и эксперименты (DVC)
 
-Pull cached data/artifacts from configured DVC remote (once remote is configured), or reproduce from pinned Git source commit:
+Можно либо подтянуть готовые данные и индекс из DVC remote, либо пересобрать всё локально:
 
 ```bash
-# Option A: pull data & artifacts from DVC remote
+# подтянуть из remote
 uv run dvc pull
 
-# Option B: reproduce full pipeline from pinned commit in params.yaml
+# или собрать с нуля по params.yaml
 uv run dvc repro fetch_docs split_eval preprocess build_index
 ```
 
-Run retrieval-only baseline (no LLM required):
+Проверка только ретривера (LLM не нужна):
 
 ```bash
 uv run python -m yc_rag.evaluation.evaluate --mode retrieval_only --split val
 ```
 
-Run comparable DVC experiments (Plain LLM vs BM25 RAG vs Dense/Hybrid RAG):
+Запуск и сравнение экспериментов:
 
 ```bash
 uv run dvc exp run -n plain-llm -S train.evaluate.mode=plain_llm
@@ -91,94 +75,47 @@ uv run dvc exp run -n hybrid-rag -S train.evaluate.mode=rag -S train.retrieval.t
 uv run dvc exp show
 ```
 
-## 5. Tests & Code Quality
+## Запуск API и UI
+
+### Локально
+
+```bash
+# терминал 1: FastAPI (http://127.0.0.1:8000, Swagger на /docs)
+uv run uvicorn yc_rag.api.app:app --host 127.0.0.1 --port 8000
+
+# терминал 2: Streamlit (http://localhost:8501)
+uv run streamlit run src/yc_rag/ui/app.py
+```
+
+### Через Docker Compose
+
+Поднимает Qdrant (`:6333`), FastAPI (`:8000`) и Streamlit (`:8501`):
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+Если есть локальный GPU и хочется поднять vLLM рядом в контейнере:
+
+```bash
+docker compose -f docker-compose.vllm.yml up --build
+```
+
+### Примеры запросов
+
+```bash
+curl -s http://localhost:8000/health
+
+curl -s -X POST http://localhost:8000/predict \
+  -H "Content-Type: application/json" \
+  -d '{"question": "Какие классы хранения объектов поддерживаются в Yandex Object Storage?", "use_rag": true, "top_k": 5}'
+```
+
+## Тесты и линтер
 
 ```bash
 uv run ruff check src tests
 uv run ruff format --check src tests
 uv run pytest --cov=yc_rag --cov-report=term-missing --cov-fail-under=70 -v
 ```
-
-## 6. Docker & vLLM Serving
-
-### Build and Run Inference Service
-
-```bash
-cp .env.example .env
-docker build -t yc-rag:local .
-docker run -d --name yc-rag -p 8000:8000 --env-file .env \
-  -v "$(pwd)/artifacts:/app/artifacts:ro" yc-rag:local
-```
-
-Or with Docker Compose:
-
-```bash
-docker compose up --build
-```
-
-With local GPU vLLM inference provider (`configs/vllm.yaml`):
-
-```bash
-docker compose -f docker-compose.vllm.yml up --build
-```
-
-### API Examples (`/health`, `/predict`, `/docs`)
-
-Swagger UI is available at `http://localhost:8000/docs`.
-
-```bash
-# Health check
-curl -s http://localhost:8000/health
-
-# Prediction (RAG)
-curl -s -X POST http://localhost:8000/predict \
-  -H "Content-Type: application/json" \
-  -d '{"question": "Какие классы хранения объектов поддерживаются в Yandex Object Storage?", "use_rag": true, "top_k": 5}'
-```
-
-### Interactive UI (Streamlit)
-
-The Streamlit playground calls FastAPI (`GET /health`, `POST /retrieve`, `POST /predict`) over HTTP and displays `model_version`, `artifact_id`, side-by-side Plain LLM vs. RAG answers, and retrieved chunk scores/text.
-
-Run locally in two terminals (after `uv sync --frozen --python 3.12 --extra dev --extra ui`):
-
-```bash
-# Terminal 1: FastAPI inference service
-uv run uvicorn yc_rag.api.app:app --host 127.0.0.1 --port 8000
-
-# Terminal 2: Streamlit UI (http://localhost:8501)
-uv run streamlit run src/yc_rag/ui/app.py
-```
-
-Or run both containers together with `docker compose up --build` (`http://localhost:8501`).
-
-## 7. Repository Structure
-
-```text
-├── .github/workflows/ci.yml   # CI: ruff, pytest+coverage, docker build & smoke check
-├── configs/vllm.yaml          # vLLM inference runtime specification
-├── data/
-│   └── eval/sample_qa.jsonl   # Source Russian QA evaluation benchmark (60 rows)
-├── reports/                   # Tracked JSON manifests, corpus/split/index/eval metrics
-├── src/yc_rag/
-│   ├── api/app.py             # FastAPI /health, /predict, /retrieve, /docs
-│   ├── data/                  # fetch_docs.py, split_eval.py, preprocess.py
-│   ├── evaluation/            # metrics.py, evaluate.py
-│   ├── llm/client.py          # OpenAI-compatible client (vLLM / Colab)
-│   ├── retrieval/             # bm25.py, dense.py, hybrid.py, index.py
-│   └── ui/                    # Streamlit playground (client.py, app.py)
-├── tests/                     # Unit, FastAPI TestClient, & UI client tests
-├── Dockerfile                 # Pinned Python 3.12.10 API image (non-root appuser)
-├── Dockerfile.ui              # Pinned Python 3.12.10 Streamlit UI image
-├── docker-compose.yml         # FastAPI + Streamlit stack
-├── docker-compose.vllm.yml    # vLLM + FastAPI stack
-├── dvc.yaml / dvc.lock        # Reproducible DVC pipeline
-└── params.yaml                # Separated train & inference configuration
-```
-
-## 8. Verification & Submission Checklist
-
-- **Release Tag:** `<v1.0.0>`
-- **Commit SHA:** `<fill before final submission>`
-- **DVC Remote / Experiment Tracker URL:** `<fill before final submission>`
-- **Demo Video:** `<fill before final submission>`
