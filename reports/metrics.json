@@ -1,18 +1,18 @@
 {
   "mode": "rag",
-  "split": "val",
+  "split": "test",
   "model_version": "v2.0.0-hybrid",
   "artifact_id": "029d26a369be",
   "retriever_type": "hybrid",
   "top_k": 5,
   "enable_thinking": false,
   "max_tokens": 512,
-  "num_examples": 24,
+  "num_examples": 36,
   "empty_answers": 0,
-  "recall_at_k": 0.9583,
-  "mrr_at_k": 0.7931,
+  "recall_at_k": 0.9722,
+  "mrr_at_k": 0.912,
   "exact_match": 0.0,
-  "token_f1": 0.3673,
-  "rouge_l_f1": 0.323,
-  "avg_latency_ms": 9263.6017
+  "token_f1": 0.4292,
+  "rouge_l_f1": 0.4001,
+  "avg_latency_ms": 7194.425
 }
